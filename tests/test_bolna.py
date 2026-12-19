@@ -179,6 +179,26 @@ def test_graph_node_sync_preserves_the_spoken_offer_and_rejects_old_sequences(li
     assert another["next_sequence"] == 1 and "spoken_offer_id" not in another
 
 
+def test_voice_deadline_affirmation_requires_a_matching_session_readback(live_stub):
+    operator, tools, settings, _ = live_stub
+    auth = headers(settings, Role.CUSTOMER)
+    session = bridge(operator)["correlation"]
+
+    def save(field, value, sequence, correlation=session):
+        return tools.post("/tools/save_fact", headers=auth, json={
+            "case_session": correlation, "event_id": f"e{sequence}", "sequence": sequence,
+            "field": field, "value": value,
+        }).json()
+
+    assert save("verify_deadline", "true", 1)["status"] == "NEEDS_CLARIFICATION"
+    assert save("deadline_in_minutes", "15", 2)["status"] == "NEEDS_READBACK"
+    assert save("verify_deadline", "true", 3)["status"] == "SAVED"
+    assert operator.get("/api/case").json()["deadline_confirmed"] is True
+
+    other = bridge(operator)["correlation"]
+    assert save("verify_deadline", "true", 1, other)["status"] == "NEEDS_CLARIFICATION"
+
+
 def test_documented_endpoint_compatibility():
     seen = []
 

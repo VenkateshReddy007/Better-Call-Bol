@@ -335,6 +335,19 @@ class CaseService:
                 return reply("SAVED", f"Your confirmed deadline is {clock(target)}.", deadline_local=local_hhmm(target))
             return reply("NEEDS_READBACK", f"So, by {clock(target)}. Is that right?", deadline_local=local_hhmm(target))
         if field == "verify_deadline":
+            if source == "voice" and value == "true" and old is not None:
+                # Some voice agents express an affirmative as a boolean. Bind it
+                # to the exact deadline read back by this session.
+                rows = db.execute(
+                    "SELECT response FROM inbound WHERE run=? AND scope=? ORDER BY rowid DESC",
+                    (run["id"], session["id"]),
+                )
+                for row in rows:
+                    previous_reply = load(row["response"])
+                    if previous_reply.get("status") == "NEEDS_READBACK":
+                        if previous_reply.get("deadline_local") == local_hhmm(old.value):
+                            value = previous_reply["deadline_local"]
+                        break
             if old is None or value != local_hhmm(old.value):
                 return reply("NEEDS_CLARIFICATION", "Please verify the exact deadline I just read back.")
             changes = {"deadline_confirmed": True}
