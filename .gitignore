@@ -1,0 +1,12 @@
+.env
+.venv/
+.local/
+__pycache__/
+.pytest_cache/
+*.pyc
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.sqlite3*
+bolna/configured/
