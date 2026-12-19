@@ -1,0 +1,228 @@
+{
+  "customer": [
+    {
+      "id": "understand",
+      "node_type": "llm",
+      "prompt": "Resume the case and classify the customer's request. Save stated constraints and verify the absolute deadline. For a hypothetical use informational mode. Send an unconditional cancellation directly to the offers node.",
+      "edges": [
+        {
+          "to_node_id": "review",
+          "condition": "Caller asks for a person, reports an emergency or an allergy, or needs an unsupported or unresolved action.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "offers",
+          "condition": "The caller asks to cancel immediately or the confirmed constraints are saved and the caller wants available options.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "offers",
+      "node_type": "llm",
+      "prompt": "Use get_options with the right mode. Speak only complete eligible readbacks. Preserve the offer ID you spoke. Readbacks and previews are never commitment.",
+      "edges": [
+        {
+          "to_node_id": "review",
+          "condition": "Caller asks for a person, reports an emergency or an allergy, or needs an unsupported or unresolved action.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "understand",
+          "condition": "The caller corrects a deadline, item, omission or other constraint.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "decision",
+          "condition": "The caller is replying to a quote that was already read aloud.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "decision",
+      "node_type": "llm",
+      "prompt": "For a clear final decision, call save_fact in read-only bootstrap mode first. Copy its next_event_id, next_sequence and spoken_offer_id into confirm_choice for the choice the caller explicitly approved. Do not re-fetch options before checking their reply to the original offer. Bare yes with multiple choices asks which. On REQUOTE_REQUIRED read the returned quote and stay for a fresh reply. A question or interruption clears ambiguous approval.",
+      "edges": [
+        {
+          "to_node_id": "review",
+          "condition": "Caller asks for a person, reports an emergency or an allergy, or needs an unsupported or unresolved action.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "understand",
+          "condition": "The caller interrupts to correct a fact.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "offers",
+          "condition": "The caller asks a hypothetical or needs a one-choice readback.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "finish",
+          "condition": "Backend returned a matching simulated receipt or the caller explicitly ends the conversation.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "node_type": "llm",
+      "prompt": "Call request_human using a structured reason. For a genuine emergency advise seeking immediate help via 112 in India. Acknowledge the queue only when the backend confirms it.",
+      "edges": [
+        {
+          "to_node_id": "finish",
+          "condition": "Human review was acknowledged, or the verification fallback has been explained.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "node_type": "llm",
+      "prompt": "Speak the actual receipt, queued review, or a short goodbye as appropriate. Never claim results without backend evidence.",
+      "edges": []
+    }
+  ],
+  "restaurant": [
+    {
+      "id": "availability",
+      "node_type": "llm",
+      "prompt": "Wait for the kitchen to indicate whether they can speak. Bootstrap the case. Ask only missing facts. Record a declared lack of availability.",
+      "edges": [
+        {
+          "to_node_id": "review",
+          "condition": "Caller asks for a person, reports an emergency or an allergy, or needs an unsupported or unresolved action.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "readiness",
+          "condition": "Kitchen agrees to provide readiness, removability and pickup facts.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "finish",
+          "condition": "Kitchen is unavailable and that result was stored.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "readiness",
+      "node_type": "llm",
+      "prompt": "Capture full and partial readiness in separate structured calls, then removability and packed item keys. Read the saved facts back. Save explicit corrections.",
+      "edges": [
+        {
+          "to_node_id": "review",
+          "condition": "Caller asks for a person, reports an emergency or an allergy, or needs an unsupported or unresolved action.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "pickup",
+          "condition": "Readiness and packing evidence have been saved or verified as current.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "pickup",
+      "node_type": "llm",
+      "prompt": "Capture whether pickup has happened. Ask the one clarification only if the backend directs it to the kitchen. Keep both accounts when they differ.",
+      "edges": [
+        {
+          "to_node_id": "review",
+          "condition": "Caller asks for a person, reports an emergency or an allergy, or needs an unsupported or unresolved action.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "finish",
+          "condition": "Pickup was stored and there is no unaddressed question for this role.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "node_type": "llm",
+      "prompt": "Request human review immediately on request or safety concern. For disputed pickup use PICKUP_UNRESOLVED when there is no answer to the one recheck.",
+      "edges": [
+        {
+          "to_node_id": "finish",
+          "condition": "Backend has acknowledged the queue or you explained the safe fallback.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "node_type": "llm",
+      "prompt": "Read back permitted kitchen instructions if present, otherwise close with the acknowledged status.",
+      "edges": []
+    }
+  ],
+  "rider": [
+    {
+      "id": "safety",
+      "node_type": "llm",
+      "prompt": "Ask whether the rider is stopped somewhere safe. Save safe before every other question. If unsure or moving, record false and end promptly.",
+      "edges": [
+        {
+          "to_node_id": "review",
+          "condition": "Caller asks for a person, reports an emergency or an allergy, or needs an unsupported or unresolved action.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "report",
+          "condition": "The rider is safely stopped and this result was saved.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "finish",
+          "condition": "The rider is moving, unsure or unsafe and the tool returned SAFETY_STOP.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "report",
+      "node_type": "llm",
+      "prompt": "Bootstrap, then ask for missing arrival, pickup and travel evidence. Wait times are minutes and zero means already there. Listen for interruptions and end if they must move.",
+      "edges": [
+        {
+          "to_node_id": "review",
+          "condition": "Caller asks for a person, reports an emergency or an allergy, or needs an unsupported or unresolved action.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "safety",
+          "condition": "The rider reports that they are moving again or similarly unsafe.",
+          "condition_type": "llm"
+        },
+        {
+          "to_node_id": "finish",
+          "condition": "The structured report was acknowledged, or the rider cannot continue.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "node_type": "llm",
+      "prompt": "If immediate safety help is needed, advise seeking immediate help via 112 in India. Request the appropriate human review reason. Never claim dispatch.",
+      "edges": [
+        {
+          "to_node_id": "finish",
+          "condition": "Backend has acknowledged review or available fallback has been explained.",
+          "condition_type": "llm"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "node_type": "llm",
+      "prompt": "Give only an acknowledged, permitted pickup instruction or a short sign-off.",
+      "edges": []
+    }
+  ]
+}

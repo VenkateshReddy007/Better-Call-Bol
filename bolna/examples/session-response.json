@@ -1,0 +1,13 @@
+{
+  "run_id": "fixture-call",
+  "agent_id": "fixture-customer",
+  "sip_username": "fixture-sip-user",
+  "sip_password": "fixture-single-use-password",
+  "sip_domain": "webrtc.example.invalid",
+  "wss_url": "wss://webrtc.example.invalid/ws",
+  "sip_register": false,
+  "expires_in": 120,
+  "ice_servers": [
+    {"urls": ["turn:webrtc.example.invalid:3478"], "username": "fixture-turn", "credential": "fixture-single-use-turn"}
+  ]
+}
