@@ -264,7 +264,7 @@ Set `PUBLIC_TOOL_BASE_URL`, run `python -m scripts.configure_bolna` and attach t
 Use **Python 3.11+** and **Node.js 22.12+** with npm. The first launch installs dependencies and builds the interface. Local mode works without a microphone, tunnel or Bolna credentials.
 
 ```sh
-git clone https://github.com/rohan-chand-m-01/Better-Call-Bol.git
+git clone https://github.com/VenkateshReddy007/Better-Call-Bol.git
 cd Better-Call-Bol
 python scripts/start.py
 ```
