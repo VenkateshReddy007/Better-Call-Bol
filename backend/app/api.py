@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import secrets
@@ -14,11 +15,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .bolna import Bolna, public_https
 from .contracts import Demo, INPUTS, Login, Manual, RoleSession, Tool, VoiceEnd, VoiceStart
 from .domain import Role
+from .logging_context import request_id
 from .service import CaseError, CaseService
 from .storage import Store
 
@@ -26,7 +29,9 @@ ROOT = Path(__file__).resolve().parents[2]
 COOKIE = "bol_operator"
 OPERATOR_SECONDS = 60 * 60 * 8
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "testclient")
-LOG = logging.getLogger("bol.api")
+LOG = logging.getLogger("uvicorn.error.bol.api")
+DEFAULT_ORIGINS = ("http://127.0.0.1:8000", "http://localhost:8000",
+                   "http://127.0.0.1:5173", "http://localhost:5173")
 
 
 @dataclass
@@ -38,9 +43,7 @@ class Settings:
     tool_secrets: dict[Role, str] = field(default_factory=dict)
     public_base: str = ""
     live: bool = False
-    origins: tuple[str, ...] = ("http://127.0.0.1:8000", "http://localhost:8000",
-                               "http://127.0.0.1:5173", "http://localhost:5173",
-                               "http://127.0.0.1:8011")
+    origins: tuple[str, ...] = DEFAULT_ORIGINS
 
     @classmethod
     def from_env(cls):
@@ -52,7 +55,7 @@ class Settings:
             agents={r: os.getenv(f"BOLNA_{r.upper()}_AGENT_ID", "") for r in Role},
             tool_secrets={r: os.getenv(f"TOOL_SECRET_{r.upper()}", "") for r in Role},
             public_base=os.getenv("PUBLIC_TOOL_BASE_URL", ""), live=os.getenv("BOLNA_MODE") == "live",
-            origins=tuple(value.strip() for value in origins.split(",") if value.strip()) if origins else cls.__dataclass_fields__["origins"].default,
+            origins=tuple(value.strip() for value in origins.split(",") if value.strip()) if origins else DEFAULT_ORIGINS,
         )
 
     def valid_tool_secrets(self):
@@ -114,19 +117,23 @@ def create_app(settings=None, *, service=None, provider=None, tools_only=False):
 
     @app.middleware("http")
     async def request_context(request, call_next):
-        request_id = uuid4().hex
+        identifier = uuid4().hex
         if request.method == "POST" and (request.headers.get("content-length", "").isdigit()
                                        and int(request.headers["content-length"]) > 12000):
             return safe_error("REQUEST_TOO_LARGE", 413)
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request_id
+        token = request_id.set(identifier)
+        try:
+            response = await call_next(request)
+        finally:
+            request_id.reset(token)
+        response.headers["X-Request-ID"] = identifier
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
         if not request.url.path.startswith("/assets/"):
             response.headers["Cache-Control"] = "no-store"
         if request.method != "GET":
-            LOG.info("request_id=%s route=%s status=%s", request_id,
+            LOG.info("request_id=%s route=%s status=%s", identifier,
                      getattr(request.scope.get("route"), "path", "unmatched"), response.status_code)
         return response
 
@@ -139,7 +146,7 @@ def create_app(settings=None, *, service=None, provider=None, tools_only=False):
     async def validation_error(_request, _error):
         return safe_error("VALIDATION_ERROR", 422)
 
-    @app.exception_handler(sqlite3.OperationalError)
+    @app.exception_handler(sqlite3.DatabaseError)
     async def storage_error(_request, error):
         LOG.warning("sqlite outcome=failed type=%s", type(error).__name__)
         return safe_error("STORAGE_UNAVAILABLE", 503)
@@ -157,8 +164,13 @@ def create_app(settings=None, *, service=None, provider=None, tools_only=False):
                          if key and secrets.compare_digest(auth[7:].encode(), key.encode())), None)
         if role is None:
             raise CaseError("TOOL_AUTH_REQUIRED", 401)
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 12000:
+                raise CaseError("REQUEST_TOO_LARGE", 413)
+            raw.extend(chunk)
         try:
-            payload = await request.json()
+            payload = json.loads(raw)
         except ValueError as error:
             raise CaseError("VALIDATION_ERROR", 422) from error
         if not isinstance(payload, dict):
@@ -175,7 +187,6 @@ def create_app(settings=None, *, service=None, provider=None, tools_only=False):
         if tool == Tool.SAVE_FACT and payload.get("correction") in ("true", "false"):
             payload["correction"] = payload["correction"] == "true"
         command = INPUTS[tool].model_validate(payload)
-        from starlette.concurrency import run_in_threadpool
         return await run_in_threadpool(case.command, correlation, "voice", tool, command, role)
 
     if tools_only:
@@ -183,7 +194,8 @@ def create_app(settings=None, *, service=None, provider=None, tools_only=False):
 
     def origin_guard(request):
         origin = request.headers.get("origin")
-        if origin is not None and origin not in settings.origins:
+        same_origin = f"{request.url.scheme}://{request.url.netloc}"
+        if origin is not None and origin != same_origin and origin not in settings.origins:
             raise CaseError("ORIGIN_FORBIDDEN", 403)
         if request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
             raise CaseError("ORIGIN_FORBIDDEN", 403)
@@ -256,7 +268,9 @@ def create_app(settings=None, *, service=None, provider=None, tools_only=False):
             raise CaseError("VOICE_NOT_CONFIGURED", 503)
         correlation = case.new_session(role, "voice", fresh=True, language=cmd.language)
         try:
-            session = provider.mint(settings.agents[role], correlation, cmd.language)
+            welcome_file = "welcome-hi.txt" if cmd.language == "hi" else "welcome.txt"
+            welcome = (ROOT / "bolna" / role / welcome_file).read_text(encoding="utf-8").strip()
+            session = provider.mint(settings.agents[role], correlation, cmd.language, welcome=welcome)
         except CaseError:
             case.close_voice(correlation)
             raise

@@ -53,7 +53,8 @@ def clock(minute: int | None) -> str | None:
 
 
 def money(paise: int) -> str:
-    return f"₹{paise / 100:,.0f}"
+    rupees, fraction = divmod(paise, 100)
+    return f"₹{rupees:,}" + (f".{fraction:02d}" if fraction else "")
 
 
 def item_name(item: str) -> str:
@@ -144,7 +145,8 @@ def assess(facts: Facts, now: int, *, platform_delayed: bool, immediate: bool = 
         value for role in (Role.RESTAURANT, Role.RIDER)
         if (value := get(role, "pickup")) in (Pickup.COLLECTED, Pickup.NOT_COLLECTED)
     }
-    pickup = Pickup.DISPUTED if len(reports) > 1 else Pickup(next(iter(reports), Pickup.NOT_COLLECTED))
+    fixture_pickup = get("operator", "pickup", Pickup.NOT_COLLECTED)
+    pickup = Pickup.DISPUTED if len(reports) > 1 else Pickup(next(iter(reports), fixture_pickup))
     unreachable = get(Role.RESTAURANT, "unreachable", False)
     safe = get(Role.RIDER, "safe")
     full = None if unreachable else fresh(Role.RESTAURANT, "full_wait")

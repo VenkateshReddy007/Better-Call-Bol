@@ -20,7 +20,9 @@ class Driver:
         assert client.post("/api/operator/local").is_success
 
     def demo(self, action, **kw):
-        response = self.client.post(f"/api/demo/{action}", json={"action": action, "event_id": self.event(), **kw})
+        response = self.client.post(f"/api/demo/{action}", json={
+            "action": action, "event_id": self.event(), "run_id": self.case()["run_id"], **kw,
+        })
         assert response.is_success, response.text
         return response.json()
 

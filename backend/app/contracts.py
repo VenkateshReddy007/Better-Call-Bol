@@ -74,6 +74,7 @@ INPUTS = {
 
 class Demo(Input):
     action: Literal["reset", "advance", "seed-partners", "delay", "inject", "purge"]
+    run_id: Identifier
     minutes: Literal[1, 5] = 1
     kind: Literal["collected", "conflict", "unreachable", "platform-delayed", "platform-not-delayed"] | None = None
 

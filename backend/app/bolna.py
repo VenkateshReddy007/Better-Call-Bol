@@ -31,7 +31,10 @@ class ProviderSession(BaseModel):
 
 
 def public_https(value: str) -> bool:
-    parsed = urlsplit(value)
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return False
     return bool(parsed.scheme == "https" and parsed.hostname and parsed.hostname not in {"localhost", "127.0.0.1"}
                 and not parsed.username and not parsed.password and not parsed.query and not parsed.fragment
                 and parsed.path in {"", "/"})
@@ -42,11 +45,13 @@ class Bolna:
     api_key: str
     client: httpx.Client | None = None
 
-    def mint(self, agent: str, correlation: str, language: Literal["en", "hi"]):
+    def mint(self, agent: str, correlation: str, language: Literal["en", "hi"], *, welcome: str | None = None):
         payload = {
             "agent_id": agent,
             "user_data": {"case_session": correlation, "order_reference": ORDER, "demo": True},
         }
+        if welcome:
+            payload["user_data"]["case_welcome"] = welcome
         if language == "hi":
             payload["agent_data"] = {"language": "hi"}
         headers = {"Authorization": f"Bearer {self.api_key}"}

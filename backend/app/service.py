@@ -9,9 +9,10 @@ from .domain import (
     Choice, Fact, ITEMS, ORDER, Pickup, QUOTE_SECONDS, Role, STALE_MINUTES, State, TOTAL,
     assess, at, clock, item_name, material_change, money, option,
 )
+from .logging_context import request_id
 from .storage import Store, dump, load
 
-LOG = logging.getLogger("bol.case")
+LOG = logging.getLogger("uvicorn.error.bol.case")
 CUSTOMER_FIELDS = {"deadline_in_minutes", "deadline_local", "verify_deadline", "must_have",
                    "allow_omit", "no_substitution", "interrupt"}
 ROLE_FIELDS = {
@@ -73,6 +74,7 @@ class CaseService:
                    (run, self.story_start, self.now().isoformat()))
         db.execute("INSERT INTO orders VALUES (?,?,?,?,?)", (run, ORDER, dump(ITEMS), TOTAL, dump(list(ITEMS))))
         self._event(db, self._active(db), "operator", "synthetic", run, "run_started", {})
+        self._observe(db, self._active(db), "operator", "synthetic", run, {"pickup": Pickup.NOT_COLLECTED})
         return run
 
     def _event(self, db, run, role, source, event_id, kind, details):
@@ -185,7 +187,8 @@ class CaseService:
 
     def command(self, session_id: str, source: str, tool: Tool, command, role: Role | None = None):
         is_bootstrap = isinstance(command, Save) and command.field == "bootstrap"
-        with self.store.transaction(write=not is_bootstrap) as db:
+        is_receipt_lookup = isinstance(command, Options) and command.mode == "receipt"
+        with self.store.transaction(write=not (is_bootstrap or is_receipt_lookup)) as db:
             session = db.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
             if session is None or session["source"] != source or (role and session["role"] != role):
                 raise CaseError("UNKNOWN_SESSION", 403)
@@ -197,6 +200,8 @@ class CaseService:
                 raise CaseError("ROLE_FORBIDDEN", 403)
             if is_bootstrap:
                 return self._bootstrap(db, run, session)
+            if is_receipt_lookup:
+                return self._options(db, run, session, command)
             payload = dump([tool, command.model_dump(mode="json")])
             cached = self._cached(db, run, session_id, command.event_id, payload)
             if cached is not None:
@@ -216,7 +221,8 @@ class CaseService:
             else:
                 response = self._human(db, run, session, command)
             self._remember(db, run, session_id, command.event_id, payload, response)
-            LOG.info("run=%s role=%s event=%s outcome=%s", run["id"], session["role"], tool, response["status"])
+            LOG.info("request_id=%s run=%s role=%s event=%s outcome=%s", request_id.get(), run["id"],
+                     session["role"], tool, response["status"])
             return response
 
     def _instructions(self, session, receipt):
@@ -326,7 +332,7 @@ class CaseService:
                 safe = facts.get((role, "safe"))
                 if safe is None or not safe.value:
                     return reply("SAFETY_STOP", "We can stop here. We’ll wait until you’re safely stopped.")
-            if role == Role.CUSTOMER and previous and previous.value != value and not cmd.correction:
+            if (role == Role.CUSTOMER or field == "pickup") and previous and previous.value != value and not cmd.correction:
                 return reply("NEEDS_CLARIFICATION", "Is this a correction to your earlier preference?")
             changes = {field: value + run["minute"] if field in {"full_wait", "partial_wait", "arrival_wait"} else value}
             if role == Role.RIDER and field == "safe" and value is False:
@@ -357,7 +363,8 @@ class CaseService:
         clarification = load(run["clarification"]) if run["clarification"] else None
         if a.pickup == Pickup.DISPUTED and clarification is None:
             reports = db.execute("""SELECT role, value FROM observations
-                                    WHERE run=? AND field='pickup' AND value IN ('"COLLECTED"','"NOT_COLLECTED"')
+                                    WHERE run=? AND field='pickup' AND role IN ('restaurant','rider')
+                                    AND value IN ('"COLLECTED"','"NOT_COLLECTED"')
                                     ORDER BY id""", (run["id"],)).fetchall()
             first = reports[0]["role"]
             clarification = {"role": first, "question": QUESTIONS["pickup"]}
@@ -382,7 +389,8 @@ class CaseService:
             summary = {
                 "order_id": ORDER, "items": list(ITEMS), "deadline": clock(a.deadline),
                 "unresolved_question": load(run["clarification"]) if run["clarification"] else None,
-                "facts": [self._fact_view(fact, run) for fact in self._facts(db, run).values()],
+                "facts": [self._fact_view(fact, run) for fact in self._facts(db, run).values()
+                          if fact.role in ROLE_FIELDS],
                 "offers": [self._offer_view(row, self._reason(row, self._assessment(db, run, bool(row["immediate"]))))
                            for row in db.execute("SELECT * FROM offers WHERE run=? ORDER BY number", (run["id"],))],
             }
@@ -395,10 +403,14 @@ class CaseService:
             self._event(db, run, session["role"], session["source"], event, "review_queued", {"reason": reason})
         else:
             review_id = existing["id"]
+            if reason == "EMERGENCY" and existing["reason"] != reason:
+                db.execute("UPDATE reviews SET reason=? WHERE run=?", (reason, run["id"]))
+                self._event(db, run, session["role"], session["source"], event, "review_queued", {"reason": reason})
         text = "I’ve queued this case for a person to review."
         if reason == "EMERGENCY":
             text = "If you’re in India and need immediate help, call 112. I’ve flagged the case for a person."
-        return reply("REVIEW_QUEUED", text, review_id=review_id, reason_codes=[existing["reason"] if existing else reason])
+        active_reason = reason if not existing or reason == "EMERGENCY" else existing["reason"]
+        return reply("REVIEW_QUEUED", text, review_id=review_id, reason_codes=[active_reason])
 
     def _human(self, db, run, session, cmd):
         return self._queue(db, run, session, cmd.event_id, cmd.reason)
@@ -525,6 +537,14 @@ class CaseService:
         a = self._assessment(db, run, bool(offer["immediate"]))
         self._set_state(db, run, State.CHECKING)
         self._event(db, run, session["role"], session["source"], cmd.event_id, "checking", {"number": offer["number"]})
+        choices = load(session["spoken_choices"]) if session["spoken_choices"] else []
+        choice = cmd.choice if cmd.intent == "explicit_choice" else (choices[0] if len(choices) == 1 else None)
+        order = db.execute("SELECT * FROM orders WHERE run=? AND order_id=?", (run["id"], ORDER)).fetchone()
+        current = option(Choice(choice), a) if choice in choices and choice in a.choices else None
+        if current and (current["refund_paise"] + current["retained_paise"] != order["total"]
+                        or min(current["refund_paise"], current["retained_paise"]) < 0):
+            self._consent(db, run, session, cmd, "approval_rejected", "AMOUNT_MISMATCH", offer)
+            return self._queue(db, self._active(db), session, cmd.event_id, "AMOUNT_MISMATCH")
         reason = self._reason(offer, a)
         if reason or run["clarification"]:
             reason = reason or "PICKUP_DISPUTED"
@@ -532,21 +552,13 @@ class CaseService:
             self._consent(db, run, session, cmd, "approval_rejected", reason, offer)
             self._set_state(db, run, State.CLARIFICATION if run["clarification"] else State.GATHERING)
             return self._requote(db, self._active(db), session, cmd.event_id, offer, reason)
-        choices = load(session["spoken_choices"]) if session["spoken_choices"] else []
-        choice = cmd.choice if cmd.intent == "explicit_choice" else (choices[0] if len(choices) == 1 else None)
-        if not choices or choice not in choices or choice not in a.choices:
+        if current is None:
             self._set_state(db, run, State.AWAITING_CONFIRMATION)
             if not choices:
                 return reply("READBACK_REQUIRED", "I need to read the offer back before I can take your decision.")
             if choice is None:
                 return reply("AMBIGUOUS", "Which option do you choose?")
             return reply("CHOICE_NOT_PRESENTED", "I need to read that choice back before you confirm it.")
-        current = option(Choice(choice), a)
-        order = db.execute("SELECT * FROM orders WHERE run=? AND order_id=?", (run["id"], ORDER)).fetchone()
-        if current["refund_paise"] + current["retained_paise"] != order["total"] or min(
-            current["refund_paise"], current["retained_paise"]
-        ) < 0:
-            return self._queue(db, self._active(db), session, cmd.event_id, "AMOUNT_MISMATCH")
         recorded = self.now().isoformat()
         result = {**current, "receipt_id": f"BOL-R-{uuid4().hex[:8].upper()}",
                   "order_id": ORDER, "original_paise": order["total"], "original_label": money(order["total"]),
@@ -568,8 +580,11 @@ class CaseService:
             payload = dump(cmd.model_dump(mode="json"))
             if cached := self._cached(db, run, "presenter", cmd.event_id, payload):
                 return cached
+            if cmd.run_id != run["id"]:
+                raise CaseError("RUN_CLOSED", 410)
             if cmd.action in {"reset", "purge"}:
                 if cmd.action == "purge":
+                    db.execute("PRAGMA secure_delete = ON")
                     db.execute("DELETE FROM runs")
                 new_id = self._new_run(db)
                 run = self._active(db)
@@ -623,8 +638,10 @@ class CaseService:
             if cmd.kind in {"collected", "conflict"}:
                 synthetic(Role.RESTAURANT, "pickup", "COLLECTED", correction=True)
                 if cmd.kind == "conflict":
-                    synthetic(Role.RIDER, "safe", "true")
-                    synthetic(Role.RIDER, "pickup", "NOT_COLLECTED", correction=True)
+                    rider = self._facts(db, run).get((Role.RIDER, "pickup"))
+                    if rider is None or rider.value != Pickup.NOT_COLLECTED:
+                        synthetic(Role.RIDER, "safe", "true")
+                        synthetic(Role.RIDER, "pickup", "NOT_COLLECTED", correction=True)
             elif cmd.kind == "unreachable":
                 synthetic(Role.RESTAURANT, "unreachable", "true", correction=True)
             elif cmd.kind in {"platform-delayed", "platform-not-delayed"}:
@@ -642,6 +659,30 @@ class CaseService:
         return {"id": fact.id, "field": fact.field, "role": fact.role, "source": fact.source,
                 "value": value, "time": clock(fact.minute),
                 "stale": fact.field in STORY_ESTIMATES and run["minute"] - fact.minute > STALE_MINUTES}
+
+    def _candidate(self, choice, a, frozen):
+        view = option(choice, a)
+        eligible = choice in a.choices and not frozen
+        if eligible:
+            reason = ""
+        elif frozen:
+            reason = "Case decision closed or paused"
+        elif a.pickup in (Pickup.COLLECTED, Pickup.DISPUTED):
+            reason = "Pickup requires review"
+        elif choice == Choice.KEEP_FULL:
+            reason = "Misses safety cutoff" if a.full_eta is not None and a.confirmed else "Delivery window pending"
+        elif choice == Choice.OMIT_STARTER:
+            if a.partial_eta is None or not a.confirmed:
+                reason = "Delivery window pending"
+            elif not a.on_time(a.partial_eta):
+                reason = "Misses safety cutoff"
+            elif a.on_time(a.full_eta):
+                reason = "Full basket is on time"
+            else:
+                reason = "Removal or packing unverified"
+        else:
+            reason = "Requires a person" if a.on_time(a.full_eta) else "Eligibility pending"
+        return view | {"eligible": eligible, "reason": reason}
 
     def _offer_view(self, offer, reason):
         snapshot = load(offer["snapshot"])
@@ -683,9 +724,8 @@ class CaseService:
                 "partners_seeded": bool(run["seeded"]), "missing_fields": list(a.missing), "reason": a.reason,
                 "full_eta": clock(a.full_eta), "full_eta_minute": a.full_eta, "full_on_time": a.on_time(a.full_eta),
                 "partial_eta": clock(a.partial_eta), "partial_eta_minute": a.partial_eta, "partial_on_time": a.on_time(a.partial_eta),
-                "candidates": [option(choice, a) | {"eligible": choice in a.choices and not (review or run["clarification"] or receipt)}
-                               for choice in Choice],
-                "facts": [self._fact_view(fact, run) for fact in self._facts(db, run).values()],
+                "candidates": [self._candidate(choice, a, bool(review or run["clarification"] or receipt)) for choice in Choice],
+                "facts": [self._fact_view(fact, run) for fact in self._facts(db, run).values() if fact.role in ROLE_FIELDS],
                 "offers": offers, "timeline": timeline, "receipt": receipt, "refund_count": refunds,
                 "clarification": load(run["clarification"]) if run["clarification"] and not review else None,
                 "review": {"id": review["id"], "reason": review["reason"], "summary": load(review["summary"])} if review else None,

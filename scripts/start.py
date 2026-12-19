@@ -17,10 +17,12 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--existing", action="store_true", help="Use the installed dependencies and built UI.")
     args = parser.parse_args()
-    python = Path(sys.executable)
+    venv_python = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    python = venv_python if venv_python.is_file() else Path(sys.executable)
     if not args.existing:
-        run([python, "-m", "venv", ".venv"])
-        python = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if not venv_python.is_file():
+            run([python, "-m", "venv", ".venv"])
+        python = venv_python
         run([python, "-m", "pip", "install", "-r", "requirements.txt"])
         npm = "npm.cmd" if os.name == "nt" else "npm"
         run([npm, "ci", "--no-audit", "--no-fund"], ROOT / "frontend")
