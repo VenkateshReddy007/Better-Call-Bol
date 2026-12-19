@@ -199,7 +199,12 @@ class CaseService:
             if tool in (Tool.GET_OPTIONS, Tool.CONFIRM_CHOICE) and session["role"] != Role.CUSTOMER:
                 raise CaseError("ROLE_FORBIDDEN", 403)
             if is_bootstrap:
-                return self._bootstrap(db, run, session)
+                result = self._bootstrap(db, run, session)
+                if source == "voice":
+                    result.update(self._next_turn(session["last_seq"]))
+                    if session["role"] == Role.CUSTOMER and session["spoken_offer"] and session["spoken_choices"]:
+                        result["spoken_offer_id"] = session["spoken_offer"]
+                return result
             if is_receipt_lookup:
                 return self._options(db, run, session, command)
             payload = dump([tool, command.model_dump(mode="json")])
@@ -220,10 +225,17 @@ class CaseService:
                 response = self._confirm(db, run, session, command)
             else:
                 response = self._human(db, run, session, command)
+            if source == "voice":
+                response.update(self._next_turn(command.sequence))
             self._remember(db, run, session_id, command.event_id, payload, response)
             LOG.info("request_id=%s run=%s role=%s event=%s outcome=%s", request_id.get(), run["id"],
                      session["role"], tool, response["status"])
             return response
+
+    @staticmethod
+    def _next_turn(previous: int) -> dict:
+        sequence = previous + 1
+        return {"next_sequence": sequence, "next_event_id": f"e{sequence}"}
 
     def _instructions(self, session, receipt):
         if session["role"] == Role.CUSTOMER:

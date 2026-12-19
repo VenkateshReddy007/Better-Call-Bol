@@ -26,7 +26,7 @@ Reset, load and verify the customer brief, load partner facts, and read back opt
 
 ### Rehearsal coverage
 
-“Observed locally” means backend or browser verification with synthetic data. No live Bolna calls were run. Record actual audio results in the final column once the account is configured.
+“Observed locally” means backend or browser verification with synthetic data. The two main customer paths also passed real Bolna browser WebRTC sessions using synthetic spoken input and guided facts. The other edge cases below remain covered by local checks unless explicitly rehearsed live.
 
 | Case | Expected and observed locally | Live voice |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Reset, load and verify the customer brief, load partner facts, and read back opt
 | 03. Starter is required | Starter omission is removed from the next offer. Observed in policy. | Not run |
 | 04. Two interruptions | Correct the deadline to 1:30 PM. An interrupted approval needs a new readback. Keep-full estimate 1:16 PM. Observed in policy. | Not run |
 | 05. Bare yes | Multiple choices require clarification and no refund. Observed in policy and browser. | Not run |
-| 06. Audience delay | Old selection rejected and 1:07 PM stated. Full cancellation requires fresh consent. Observed in policy and browser. | Not run |
+| 06. Audience delay | Old selection rejected and 1:07 PM stated. Full cancellation requires fresh consent. Observed in policy and browser. | Passed with real WebRTC and synthetic speech |
 | 07. Immediate cancellation | Eligible delayed case reads ₹480 immediately. Known on-time case queues review. Observed in policy. | Not run |
 | 08. Duplicate approvals | Concurrent approvals and retries produce the same winning receipt and one posting. Observed with separate database connections. | Not run |
 | 09. Pickup disputed | First reporter gets a single recheck request. Unresolved discrepancy goes to review. Observed in policy. | Not run |

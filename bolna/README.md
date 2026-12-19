@@ -37,7 +37,7 @@ The implementation uses `POST /web-call/session`, with the SDK's documented `/we
 
 Use the generated `workflow-preflight.json` as the definition for an operator-run **Tool tunnel preflight**. It checks backend health, verifies the unauthenticated tool response is 401 and ends with a separate reachable/guarded or needs-attention result. It does not include a call, campaign, message or a mutable case command with credentials.
 
-Build it in the workflow editor with Start → API health → API auth check → End, with a second End for failed checks. To save the generated definition in a newly created workflow, use the [Save Workflow Draft API](https://www.bolna.ai/docs/api-reference/workflows/save-draft) with `{"expected_revision": current_revision, "definition": generated_definition}`. Run Validate in the dashboard. Provider execution would require a version published by the account owner. The demo itself can use the three local HTTPS probes above without publishing a workflow.
+Build it in the workflow editor with Start → API health → API auth check → End, with a second End for failed checks. To save the generated definition in a newly created workflow, use the [Save Workflow Draft API](https://www.bolna.ai/docs/api-reference/workflows/save-draft) with `{"expected_revision": current_revision, "definition": generated_definition}`. Run Validate in the dashboard. Provider execution requires a version published by the account owner. The configured dashboard workflow is saved and validated as a draft. The demo itself can use the three local HTTPS probes above without publishing a workflow.
 
 ## Rehearsal checklist
 
@@ -47,4 +47,4 @@ Build it in the workflow editor with Start → API health → API auth check →
 - Check both paths in [DEMO.md](../DEMO.md). If a role cannot connect, close the attempt and enter that role's report using manual controls. The projector shows the actual source. Preserve the backend's captured facts and re-read the customer's offer in the resumed session.
 - A backend outage can leave a handoff pending. Verify the receipt first, then retry an identical command once. Only an acknowledged queue event justifies saying a review was queued.
 
-Account validation, live language/voice quality, session correlation delivery and Workflow execution have not been run. The local schema generation and stubbed HTTP paths are covered by tests.
+The three Graph Agents and the tool preflight Workflow were validated in the authorised dashboard. Both customer paths passed live browser WebRTC tests with synthetic spoken input and guided facts. The Workflow remains a validated draft. Hindi, human microphone quality and full edge-case voice coverage remain unverified. The local schema generation and stubbed HTTP paths are covered by tests.

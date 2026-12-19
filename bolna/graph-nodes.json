@@ -42,7 +42,7 @@
     {
       "id": "decision",
       "node_type": "llm",
-      "prompt": "Bind a clear final decision to the actual last-spoken offer and call confirm_choice. Bare yes with multiple choices asks which. On REQUOTE_REQUIRED read the returned quote and stay for a fresh reply. A question or interruption clears ambiguous approval.",
+      "prompt": "For a clear final decision, call save_fact in read-only bootstrap mode first. Copy its next_event_id, next_sequence and spoken_offer_id into confirm_choice for the choice the caller explicitly approved. Do not re-fetch options before checking their reply to the original offer. Bare yes with multiple choices asks which. On REQUOTE_REQUIRED read the returned quote and stay for a fresh reply. A question or interruption clears ambiguous approval.",
       "edges": [
         {
           "to_node_id": "review",

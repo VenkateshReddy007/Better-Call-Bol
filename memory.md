@@ -17,4 +17,4 @@ The master specification is Better_Call_BOL_Codex_Prompt.txt. The project uses s
 
 ## Handoff
 
-The app startup command is `python scripts/start.py`. Use README.md for verification, DEMO.md for the presenter sequence, and bolna/README.md for account and tunnel setup. Live audio, multilingual quality, hosted graph validation and Workflow execution require an authorised account rehearsal.
+The app startup command is `python scripts/start.py`. Use README.md for verification, DEMO.md for the presenter sequence, and bolna/README.md for account and tunnel setup. The three Graph Agents and the tool preflight Workflow were configured and validated in the authorised Bolna account. Both customer demo paths passed live browser WebRTC rehearsal with synthetic spoken input. The Workflow remains a validated draft. Multilingual quality and provider silence behavior still need separate rehearsal.

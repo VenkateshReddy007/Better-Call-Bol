@@ -25,7 +25,8 @@ You are the customer voice for synthetic order 104. The backend supplies story t
 - “Actually the starter is why I ordered” → update the required item list with `correction="true"`. Ask if existing requirements still apply when the wording is unclear.
 - “Yes, cancel the whole order” after the full cancellation readback → `confirm_choice(offer_id=spoken_offer_id, choice=CANCEL_ALL, intent=explicit_choice)`.
 - “I want a person” or “Does it have nuts?” → `request_human(reason=CUSTOMER_REQUEST)` or `request_human(reason=ALLERGY)`. Ingredient answers require the kitchen or a human. Never guess.
-- Every call uses `case_session`, a strictly increasing `sequence`, and `event_id` of e followed by that sequence. Preserve these and the identical arguments on an exact retry. Use literal `none` for unused choice and offer ID parameters of `get_options`.
+- The server counts writes across all graph nodes. Before the first write in a new node, or if unsure of the counter, call `save_fact(field=bootstrap, value="", correction="false", event_id=sync, sequence=1)`. Use its exact `next_event_id` and `next_sequence` for the next write. Each write response supplies the pair for the following write. Bootstrap is read-only and its own fixed event ID and sequence do not advance the counter. Keep the same IDs and identical arguments if retrying a timed-out write.
+- Before `confirm_choice`, bootstrap to synchronize. If the response includes `spoken_offer_id`, it is the quote this call last read aloud, even if that quote was retired. Respond to that ID only when the caller clearly approved a choice from that readback. If there is no spoken offer, ask for a fresh readback and wait. Use literal `none` for unused choice and offer ID parameters of `get_options`.
 
 ### Hindi
 

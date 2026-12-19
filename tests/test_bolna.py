@@ -150,6 +150,35 @@ def test_sessions_mint_only_by_protected_gesture_and_no_cors(live_stub):
     assert seen == []
 
 
+def test_graph_node_sync_preserves_the_spoken_offer_and_rejects_old_sequences(live_stub):
+    operator, tools, settings, _ = live_stub
+    auth = headers(settings, Role.CUSTOMER)
+    base = {"case_session": bridge(operator)["correlation"]}
+    quote = tools.post("/tools/get_options", headers=auth, json={
+        **base, "event_id": "e2", "sequence": 2, "mode": "immediate_cancel",
+    }).json()
+    assert (quote["next_event_id"], quote["next_sequence"]) == ("e3", 3)
+    decision = {**base, "offer_id": quote["offer_id"], "choice": "CANCEL_ALL", "intent": "explicit_choice"}
+    stale = tools.post("/tools/confirm_choice", headers=auth, json={**decision, "event_id": "old", "sequence": 2})
+    assert stale.status_code == 409
+    assert stale.json()["reason"] == "OUT_OF_ORDER"
+    sync = tools.post("/tools/save_fact", headers=auth, json={
+        **base, "event_id": "sync", "sequence": 1, "field": "bootstrap", "value": "",
+    }).json()
+    assert (sync["next_event_id"], sync["next_sequence"], sync["spoken_offer_id"]) == ("e3", 3, quote["offer_id"])
+    assert operator.get("/api/case").json()["refund_count"] == 0
+    result = tools.post("/tools/confirm_choice", headers=auth, json={
+        **decision, "event_id": sync["next_event_id"], "sequence": sync["next_sequence"],
+    }).json()
+    assert result["status"] == "RESOLVED"
+    assert result["receipt"]["refund_paise"] == 48000
+    another = tools.post("/tools/save_fact", headers=auth, json={
+        "case_session": bridge(operator)["correlation"], "event_id": "sync", "sequence": 1,
+        "field": "bootstrap", "value": "",
+    }).json()
+    assert another["next_sequence"] == 1 and "spoken_offer_id" not in another
+
+
 def test_documented_endpoint_compatibility():
     seen = []
 

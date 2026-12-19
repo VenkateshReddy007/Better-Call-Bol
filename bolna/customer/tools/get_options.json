@@ -11,11 +11,11 @@
       },
       "event_id": {
         "type": "string",
-        "description": "Stable ID for this command: e plus the sequence number, e.g. e2. Preserve the same ID and content on retry."
+        "description": "Copy next_event_id from the server for a quote operation. For read-only receipt lookup use receipt. Preserve the original ID on retry."
       },
       "sequence": {
         "type": "integer",
-        "description": "Strictly increasing position of each tool operation within this conversation, starting at 1. Reuse on exact retry."
+        "description": "Copy next_sequence from the server for quote operations. Use 1 for read-only receipt lookup. Preserve the original sequence on exact retry."
       },
       "mode": {
         "type": "string",

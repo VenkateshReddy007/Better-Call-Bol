@@ -139,6 +139,7 @@ def create_app(settings=None, *, service=None, provider=None, tools_only=False):
 
     @app.exception_handler(CaseError)
     async def case_error(_request, error):
+        LOG.info("request_id=%s outcome=%s", request_id.get(), error.code)
         return safe_error(error.code, error.status)
 
     @app.exception_handler(RequestValidationError)
