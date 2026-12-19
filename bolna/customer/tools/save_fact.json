@@ -1,0 +1,73 @@
+{
+  "name": "save_fact",
+  "description": "Save a single structured statement that the caller just supplied, or use bootstrap to ask the server for the next missing fact. Do not infer consent or persist private wording.",
+  "pre_call_message": "",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "case_session": {
+        "type": "string",
+        "description": "Copy the exact injected case_session context value. Never ask for it or say it aloud."
+      },
+      "event_id": {
+        "type": "string",
+        "description": "Stable ID for this command: e plus the sequence number, e.g. e2. Preserve the same ID and content on retry."
+      },
+      "sequence": {
+        "type": "integer",
+        "description": "Strictly increasing position of each tool operation within this conversation, starting at 1. Reuse on exact retry."
+      },
+      "field": {
+        "type": "string",
+        "description": "Role-allowed fact key.",
+        "enum": [
+          "bootstrap",
+          "deadline_in_minutes",
+          "deadline_local",
+          "verify_deadline",
+          "must_have",
+          "allow_omit",
+          "no_substitution",
+          "interrupt"
+        ]
+      },
+      "value": {
+        "type": "string",
+        "description": "Exact normalized value. Use an empty string for bootstrap or interrupt."
+      },
+      "correction": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "description": "Use true for an explicit correction or the requested pickup recheck."
+      }
+    },
+    "required": [
+      "case_session",
+      "event_id",
+      "sequence",
+      "field",
+      "value",
+      "correction"
+    ]
+  },
+  "key": "custom_task",
+  "value": {
+    "method": "POST",
+    "url": "https://tools.example.invalid/tools/save_fact",
+    "param": {
+      "case_session": "%(case_session)s",
+      "event_id": "%(event_id)s",
+      "sequence": "%(sequence)i",
+      "field": "%(field)s",
+      "value": "%(value)s",
+      "correction": "%(correction)s"
+    },
+    "api_token": "Bearer {{TOOL_SECRET_CUSTOMER}}",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

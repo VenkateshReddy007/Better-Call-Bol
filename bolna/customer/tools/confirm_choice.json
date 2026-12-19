@@ -1,0 +1,69 @@
+{
+  "name": "confirm_choice",
+  "description": "Verify a response to the exact offer last read to this caller. Only use after the readback and the caller's subsequent explicit decision or an unambiguous yes. Keep the old offer ID when the caller responds to it.",
+  "pre_call_message": "Let me check that’s still right.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "case_session": {
+        "type": "string",
+        "description": "Copy the exact injected case_session context value. Never ask for it or say it aloud."
+      },
+      "event_id": {
+        "type": "string",
+        "description": "Stable ID for this command: e plus the sequence number, e.g. e2. Preserve the same ID and content on retry."
+      },
+      "sequence": {
+        "type": "integer",
+        "description": "Strictly increasing position of each tool operation within this conversation, starting at 1. Reuse on exact retry."
+      },
+      "offer_id": {
+        "type": "string",
+        "description": "Opaque ID of the last fully read offer to which this caller responded."
+      },
+      "choice": {
+        "type": "string",
+        "enum": [
+          "none",
+          "KEEP_FULL",
+          "OMIT_STARTER",
+          "CANCEL_ALL"
+        ],
+        "description": "Use none for contextual_yes; use the caller's expressly selected choice for explicit_choice."
+      },
+      "intent": {
+        "type": "string",
+        "enum": [
+          "explicit_choice",
+          "contextual_yes"
+        ],
+        "description": "Only the explicit final decision or an unqualified yes after readback."
+      }
+    },
+    "required": [
+      "case_session",
+      "event_id",
+      "sequence",
+      "offer_id",
+      "choice",
+      "intent"
+    ]
+  },
+  "key": "custom_task",
+  "value": {
+    "method": "POST",
+    "url": "https://tools.example.invalid/tools/confirm_choice",
+    "param": {
+      "case_session": "%(case_session)s",
+      "event_id": "%(event_id)s",
+      "sequence": "%(sequence)i",
+      "offer_id": "%(offer_id)s",
+      "choice": "%(choice)s",
+      "intent": "%(intent)s"
+    },
+    "api_token": "Bearer {{TOOL_SECRET_CUSTOMER}}",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

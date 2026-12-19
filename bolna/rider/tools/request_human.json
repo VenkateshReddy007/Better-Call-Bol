@@ -1,0 +1,58 @@
+{
+  "name": "request_human",
+  "description": "Queue a durable human review immediately on request or for unsafe, unsupported or unresolved situations. Do not claim live transfer or a response time.",
+  "pre_call_message": "",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "case_session": {
+        "type": "string",
+        "description": "Copy the exact injected case_session context value. Never ask for it or say it aloud."
+      },
+      "event_id": {
+        "type": "string",
+        "description": "Stable ID for this command: e plus the sequence number, e.g. e2. Preserve the same ID and content on retry."
+      },
+      "sequence": {
+        "type": "integer",
+        "description": "Strictly increasing position of each tool operation within this conversation, starting at 1. Reuse on exact retry."
+      },
+      "reason": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER_REQUEST",
+          "PICKUP_UNRESOLVED",
+          "ALLERGY",
+          "EMERGENCY",
+          "BACKEND_FAILURE",
+          "NOT_UNDERSTOOD",
+          "UNSUPPORTED",
+          "REPEATED_ABUSE",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "description": "Choose a structured reason. Never supply private details."
+      }
+    },
+    "required": [
+      "case_session",
+      "event_id",
+      "sequence",
+      "reason"
+    ]
+  },
+  "key": "custom_task",
+  "value": {
+    "method": "POST",
+    "url": "https://tools.example.invalid/tools/request_human",
+    "param": {
+      "case_session": "%(case_session)s",
+      "event_id": "%(event_id)s",
+      "sequence": "%(sequence)i",
+      "reason": "%(reason)s"
+    },
+    "api_token": "Bearer {{TOOL_SECRET_RIDER}}",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

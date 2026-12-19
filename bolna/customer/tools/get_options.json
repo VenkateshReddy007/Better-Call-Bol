@@ -1,0 +1,72 @@
+{
+  "name": "get_options",
+  "description": "Ask the backend for the eligible offer, an informational explanation, exact option readback or a receipt. Never use this operation to record approval.",
+  "pre_call_message": "",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "case_session": {
+        "type": "string",
+        "description": "Copy the exact injected case_session context value. Never ask for it or say it aloud."
+      },
+      "event_id": {
+        "type": "string",
+        "description": "Stable ID for this command: e plus the sequence number, e.g. e2. Preserve the same ID and content on retry."
+      },
+      "sequence": {
+        "type": "integer",
+        "description": "Strictly increasing position of each tool operation within this conversation, starting at 1. Reuse on exact retry."
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "present",
+          "informational",
+          "immediate_cancel",
+          "readback",
+          "receipt"
+        ],
+        "description": "Choose readback only when asking the caller to verify a specific original choice."
+      },
+      "choice": {
+        "type": "string",
+        "enum": [
+          "none",
+          "KEEP_FULL",
+          "OMIT_STARTER",
+          "CANCEL_ALL"
+        ],
+        "description": "Use none unless requesting a specific choice readback."
+      },
+      "offer_id": {
+        "type": "string",
+        "description": "Original opaque offer ID for readback; use the literal none otherwise."
+      }
+    },
+    "required": [
+      "case_session",
+      "event_id",
+      "sequence",
+      "mode",
+      "choice",
+      "offer_id"
+    ]
+  },
+  "key": "custom_task",
+  "value": {
+    "method": "POST",
+    "url": "https://tools.example.invalid/tools/get_options",
+    "param": {
+      "case_session": "%(case_session)s",
+      "event_id": "%(event_id)s",
+      "sequence": "%(sequence)i",
+      "mode": "%(mode)s",
+      "choice": "%(choice)s",
+      "offer_id": "%(offer_id)s"
+    },
+    "api_token": "Bearer {{TOOL_SECRET_CUSTOMER}}",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

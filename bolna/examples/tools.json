@@ -1,0 +1,40 @@
+{
+  "customer": {
+    "save_fact": {
+      "request": {"case_session": "<minted-session>", "event_id": "e1", "sequence": "1", "field": "deadline_in_minutes", "value": "15", "correction": "false"},
+      "response_subset": {"status": "NEEDS_READBACK", "deadline_local": "13:00", "spoken_text": "So, by 1:00 PM. Is that right?"}
+    },
+    "get_options": {
+      "request": {"case_session": "<minted-session>", "event_id": "e3", "sequence": "3", "mode": "immediate_cancel", "choice": "none", "offer_id": "none"},
+      "response_subset": {"status": "AWAITING_CONFIRMATION", "offer_number": 1}
+    },
+    "confirm_choice": {
+      "request": {"case_session": "<minted-session>", "event_id": "e4", "sequence": "4", "offer_id": "<spoken-offer>", "choice": "CANCEL_ALL", "intent": "explicit_choice"},
+      "response_subset": {"status": "RESOLVED"}
+    },
+    "request_human": {
+      "request": {"case_session": "<minted-session>", "event_id": "e5", "sequence": "5", "reason": "CUSTOMER_REQUEST"},
+      "response_subset": {"status": "REVIEW_QUEUED"}
+    }
+  },
+  "restaurant": {
+    "save_fact": {
+      "request": {"case_session": "<minted-session>", "event_id": "e1", "sequence": "1", "field": "full_wait", "value": "20", "correction": "false"},
+      "response_subset": {"status": "SAVED", "spoken_text": "Recorded full wait for 1:05 PM."}
+    },
+    "request_human": {
+      "request": {"case_session": "<minted-session>", "event_id": "e2", "sequence": "2", "reason": "PICKUP_UNRESOLVED"},
+      "response_subset": {"status": "REVIEW_QUEUED"}
+    }
+  },
+  "rider": {
+    "save_fact": {
+      "request": {"case_session": "<minted-session>", "event_id": "e1", "sequence": "1", "field": "safe", "value": "true", "correction": "false"},
+      "response_subset": {"status": "SAVED"}
+    },
+    "request_human": {
+      "request": {"case_session": "<minted-session>", "event_id": "e2", "sequence": "2", "reason": "CUSTOMER_REQUEST"},
+      "response_subset": {"status": "REVIEW_QUEUED"}
+    }
+  }
+}
