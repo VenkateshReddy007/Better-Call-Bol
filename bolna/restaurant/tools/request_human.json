@@ -1,0 +1,58 @@
+{
+  "name": "request_human",
+  "description": "Queue a durable human review immediately on request or for unsafe, unsupported or unresolved situations. Do not claim live transfer or a response time.",
+  "pre_call_message": "",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "case_session": {
+        "type": "string",
+        "description": "Copy the exact injected case_session context value. Never ask for it or say it aloud."
+      },
+      "event_id": {
+        "type": "string",
+        "description": "Copy next_event_id from the server for each new command. Preserve the original ID on retry."
+      },
+      "sequence": {
+        "type": "integer",
+        "description": "Copy next_sequence from the server for each new command. Preserve the original sequence on exact retry."
+      },
+      "reason": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER_REQUEST",
+          "PICKUP_UNRESOLVED",
+          "ALLERGY",
+          "EMERGENCY",
+          "BACKEND_FAILURE",
+          "NOT_UNDERSTOOD",
+          "UNSUPPORTED",
+          "REPEATED_ABUSE",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "description": "Choose a structured reason. Never supply private details."
+      }
+    },
+    "required": [
+      "case_session",
+      "event_id",
+      "sequence",
+      "reason"
+    ]
+  },
+  "key": "custom_task",
+  "value": {
+    "method": "POST",
+    "url": "https://tools.example.invalid/tools/request_human",
+    "param": {
+      "case_session": "%(case_session)s",
+      "event_id": "%(event_id)s",
+      "sequence": "%(sequence)i",
+      "reason": "%(reason)s"
+    },
+    "api_token": "Bearer {{TOOL_SECRET_RESTAURANT}}",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

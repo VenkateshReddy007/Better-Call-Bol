@@ -1,0 +1,48 @@
+{
+  "entry_node_id": "start",
+  "on_no_match": "needs_attention",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "Start operator preflight",
+      "config": {"trigger": {"kind": "manual"}, "fields": []},
+      "cases": [{"when": {"always": true}, "then": {"to": "tool_health"}}]
+    },
+    {
+      "id": "tool_health",
+      "type": "api",
+      "name": "Check tool-only tunnel",
+      "config": {
+        "method": "GET",
+        "url": "https://tools.example.invalid/healthz",
+        "timeout_s": 5,
+        "follow_redirects": false,
+        "response_map": {"service_status": "status"}
+      },
+      "cases": [
+        {"when": {"cmp": "==", "left": {"var": "response.service_status"}, "right": {"const": "ok"}}, "then": {"to": "check_auth"}},
+        {"when": {"always": true}, "then": {"to": "needs_attention"}}
+      ]
+    },
+    {
+      "id": "check_auth",
+      "type": "api",
+      "name": "Verify unauthenticated tools are rejected",
+      "config": {
+        "method": "POST",
+        "url": "https://tools.example.invalid/tools/save_fact",
+        "timeout_s": 5,
+        "follow_redirects": false,
+        "headers": {"Content-Type": "application/json"},
+        "body": {"case_session": "preflight-no-session", "event_id": "preflight", "sequence": 1, "field": "bootstrap", "value": ""}
+      },
+      "cases": [
+        {"when": {"cmp": "==", "left": {"var": "response.status"}, "right": {"const": 401}}, "then": {"to": "ready"}},
+        {"when": {"always": true}, "then": {"to": "needs_attention"}}
+      ]
+    },
+    {"id": "ready", "type": "end", "config": {"label": "tool_tunnel_reachable_and_guarded", "outcome": "success"}},
+    {"id": "needs_attention", "type": "end", "config": {"label": "check_tunnel_or_access_control", "outcome": "failure"}}
+  ]
+}
